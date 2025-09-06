@@ -1,0 +1,48 @@
+version: "3.9"
+
+services:
+  libreoffice-worker:
+    build: ./libreoffice-worker
+    container_name: libreoffice-worker
+    # Expose: 8080 for webhook/health, 2002 for UNO (internal)
+    ports:
+      - "8085:8080"
+    environment:
+      # Hasura + job handling
+      HASURA_GRAPHQL_ENDPOINT: "https://your-hasura.example.com/v1/graphql"
+      HASURA_ADMIN_SECRET: "replace-me"
+      WEBHOOK_SECRET: "replace-me"              # shared secret for Hasura Event Trigger
+      JOB_TABLE: "conversion_jobs"              # e.g., public.conversion_jobs
+      UNOPORT: "2002"
+
+      # LibreOffice profile + macro locations (persist across restarts)
+      LO_PROFILE: "/home/lo/.config/libreoffice/4/user"
+
+      # Optional: storage strategy
+      # Set one of these approaches depending on how you store files
+      FILE_STORAGE_MODE: "postgres"             # or "s3"
+      S3_UPLOAD_URL: ""                         # if using presigned URLs
+      S3_DOWNLOAD_URL: ""                       # presigned GET (if applicable)
+
+    # Remove volume mounts for now to avoid permission issues
+    # volumes:
+    #   - lo_profile:/home/lo/.config/libreoffice/4
+
+    healthcheck:
+      test: ["CMD-SHELL", "pidof soffice.bin >/dev/null && curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+    # Hardening suggestions
+    read_only: false            # set true if you bind tmpfs for /tmp and persist profile
+    security_opt:
+      - no-new-privileges:true
+    # tmpfs:
+    #   - /run
+    #   - /var/tmp
+
+# volumes:
+#   lo_profile:
+#   lo_tmp:
